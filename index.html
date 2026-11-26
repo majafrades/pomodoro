@@ -58,6 +58,9 @@ td small{display:block;color:var(--mute);font-size:13px}
 #mini .mk{font-size:11px;text-align:center;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mini .row{gap:4px;flex-wrap:nowrap}#mini button{min-height:26px;padding:0 8px;font-size:12px;min-width:0;border-radius:8px}
 body.pip #mini{display:flex}
+button.stop{display:none;background:#1f1f1f;color:#fff;box-shadow:none}
+body.ringing #bStop{display:inline-block}
+#mini.ringing #mStop{display:block;flex:1}#mini.ringing #mStart,#mini.ringing #mSkip{display:none}
 dialog{border:0;border-radius:18px;padding:20px;background:var(--bg);color:var(--ink);width:min(520px,94vw);box-shadow:0 16px 48px rgba(0,0,0,.3)}dialog::backdrop{background:rgba(0,0,0,.4)}
 .dh{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.dh h2{margin:0}.dh button{min-height:36px;padding:0 12px}
 #away{display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:100vh;padding:24px;text-align:center;color:var(--mute)}
@@ -77,7 +80,7 @@ body.pipopen #away{display:flex}body.pipopen #full{display:none}
         <div class="face"><span id="pill" class="pill">Trabajo</span><div id="time" class="time">25:00</div><div id="taskLbl" class="mute">Sin tarea</div></div>
       </div>
       <div class="dots" id="dots"></div>
-      <div class="row"><button id="bStart" class="main">Iniciar</button><button id="bReset">Reiniciar</button><button id="bSkip">Saltar</button></div>
+      <div class="row"><button id="bStart" class="main">Iniciar</button><button id="bReset">Reiniciar</button><button id="bSkip">Saltar</button><button id="bStop" class="stop">🔕 Parar alarma</button></div>
       <div class="sel" id="selBox"><div><span id="selName">Sin tarea</span><small id="selProy"></small></div><button id="bClear" title="Quitar tarea">✕</button></div>
       <div class="combo"><input id="q" placeholder="Buscar tarea o proyecto…" autocomplete="off" aria-label="Buscar tarea"><div class="res" id="res"></div></div>
       <div class="row"><button id="bFloat">Ventana flotante</button><button id="bReload">Recargar tareas</button></div>
@@ -102,7 +105,7 @@ body.pipopen #away{display:flex}body.pipopen #full{display:none}
         </form>
       </dialog>
 <div id="mini"><div class="mt" id="mTime">25:00</div><div class="mk" id="mInfo">Trabajo</div>
-  <div class="row"><button id="mStart" class="main">Iniciar</button><button id="mSkip">Saltar</button><button id="mExp" title="Volver a la vista completa">⤢</button></div></div>
+  <div class="row"><button id="mStop" class="stop">🔕 Parar</button><button id="mStart" class="main">Iniciar</button><button id="mSkip">Saltar</button><button id="mExp" title="Volver a la vista completa">⤢</button></div></div>
 <script>
 {
 const CLIENT_ID='73057952955-6hsc7b2hr34d62r5uvn0lreb82n53f18.apps.googleusercontent.com';
@@ -174,7 +177,25 @@ async function flush(){
 setInterval(flush,60000);
 
 /* ---- Temporizador ---- */
-function beep(){if(!S.cfg.sound||!actx)return;try{[0,.35,.7].forEach(d=>{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=880;o.connect(g);g.connect(actx.destination);const t=actx.currentTime+d;g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);o.start(t);o.stop(t+.3)})}catch(e){}}
+let alarm=null;
+function beep(){
+  if(!S.cfg.sound||!actx)return;stopAlarm();actx.resume?.();
+  try{
+    const out=actx.createGain();out.gain.value=.9;out.connect(actx.destination);const t0=actx.currentTime+.05,oscs=[];
+    for(let k=0;k<10;k++){ // 10 pitidos dobles en 5 s
+      [[0,880],[.18,1175]].forEach(([d,f])=>{const o=actx.createOscillator(),g=actx.createGain(),t=t0+k*.5+d;
+        o.type='square';o.frequency.value=f;o.connect(g);g.connect(out);
+        g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.5,t+.01);g.gain.setValueAtTime(.5,t+.14);g.gain.exponentialRampToValueAtTime(.0001,t+.16);
+        o.start(t);o.stop(t+.17);oscs.push(o)});
+    }
+    alarm={out,oscs,tm:setTimeout(stopAlarm,5200)};ringUI(true);
+  }catch(e){}
+}
+function stopAlarm(){
+  if(!alarm)return;clearTimeout(alarm.tm);alarm.oscs.forEach(o=>{try{o.stop()}catch(e){}});try{alarm.out.disconnect()}catch(e){}
+  alarm=null;ringUI(false);
+}
+function ringUI(on){document.body.classList.toggle('ringing',on);$('mini').classList.toggle('ringing',on)}
 function notify(t){try{if(Notification.permission==='granted')new Notification('Pomodoro',{body:t,icon:'icon-192.png'})}catch(e){}}
 function recordWork(){
   const now=Date.now(),ini=S.tm.pStart||now-dur('work'),o=S.open&&S.log.find(l=>l.id===S.open);
@@ -193,6 +214,7 @@ function finish(){
 function next(p){S.tm.phase=p==='work'?(S.tm.count%S.cfg.every===0?'long':'short'):'work';S.tm.left=dur(S.tm.phase);S.tm.running=false}
 function start(){if(S.tm.phase==='work'&&S.tm.left>=dur('work'))S.tm.pStart=Date.now();S.tm.endAt=Date.now()+S.tm.left;S.tm.running=true}
 function toggle(){
+  stopAlarm();
   if(!actx){try{actx=new AudioContext()}catch(e){}}else actx.resume?.();
   try{if(Notification.permission==='default')Notification.requestPermission()}catch(e){}
   if(tokenClient&&!hasToken()&&S.log.some(l=>!l.ok))login(true);
@@ -248,6 +270,7 @@ $('q').addEventListener('blur',()=>setTimeout(()=>$('res').classList.remove('ope
 
 /* ---- Eventos ---- */
 $('bStart').onclick=toggle;$('mStart').onclick=toggle;$('bReset').onclick=reset;$('bSkip').onclick=skip;$('mSkip').onclick=skip;
+$('bStop').onclick=stopAlarm;$('mStop').onclick=stopAlarm;
 const closePip=()=>{if(pipWin)pipWin.close()};$('mExp').onclick=closePip;$('bBack').onclick=closePip;
 $('bClear').onclick=()=>setTask(null);$('bLogin').onclick=()=>login(false);
 $('bReload').onclick=()=>hasToken()?loadTasks():login(false);
