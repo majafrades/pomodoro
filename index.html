@@ -58,11 +58,14 @@ td small{display:block;color:var(--mute);font-size:13px}
 #mini .mk{font-size:13px;text-align:center;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #mini button{min-height:34px;padding:0 10px;font-size:14px;min-width:0}
 body.pip #mini{display:flex}
+#away{display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:100vh;padding:24px;text-align:center;color:var(--mute)}
+body.pipopen #away{display:flex}body.pipopen #full{display:none}
 @media(max-width:600px){table{font-size:13px}}
 </style>
 </head>
 <body>
-<div class="band">
+<div id="away"><p><b>Vista reducida abierta.</b><br>Minimiza esta ventana: el tiempo sigue visible en la barra de tareas. No la cierres o se cerrará también la vista reducida.</p><button id="bBack">Volver a la vista completa</button></div>
+<div class="band" id="full">
   <header><h1>Pomodoro</h1><div class="row"><span id="auth" class="note"></span><button id="bLogin">Iniciar sesión con Google</button></div></header>
   <div class="grid">
     <section class="timer">
@@ -97,7 +100,7 @@ body.pip #mini{display:flex}
   </div>
 </div>
 <div id="mini"><div class="mt" id="mTime">25:00</div><div class="mk" id="mInfo">Trabajo</div>
-  <div class="row"><button id="mStart" class="main">Iniciar</button><button id="mSkip">Saltar</button></div></div>
+  <div class="row"><button id="mStart" class="main">Iniciar</button><button id="mSkip">Saltar</button><button id="mExp" title="Volver a la vista completa">⤢</button></div></div>
 <script>
 {
 const CLIENT_ID='73057952955-6hsc7b2hr34d62r5uvn0lreb82n53f18.apps.googleusercontent.com';
@@ -118,6 +121,7 @@ const mmss=ms=>{const t=Math.ceil(ms/1000);return String(Math.floor(t/60)).padSt
 const fmt=t=>{const d=new Date(t),p=n=>String(n).padStart(2,'0');return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds())};
 const uid=()=>Array.from(crypto.getRandomValues(new Uint8Array(4)),b=>b.toString(16).padStart(2,'0')).join('');
 const msg=(t,c)=>{$('msg').textContent=t;$('msg').className='note '+(c||'')};
+const mT=$('mTime'),mI=$('mInfo'),mS=$('mStart');
 let tasks=[],token=null,tokenExp=0,tokenClient=null,actx=null,pipWin=null,flushing=false;
 
 /* ---- Google ---- */
@@ -201,16 +205,16 @@ function setTask(id){if(id!==S.cur)S.open=null;S.cur=id;const t=taskInfo(id);S.c
 function tick(){
   if(S.tm.running&&left()<=0)return finish();
   const l=left(),t=mmss(l),rest=S.tm.phase!=='work';
-  $('time').textContent=t;$('mTime').textContent=t;
+  $('time').textContent=t;mT.textContent=t;
   $('arc').style.strokeDashoffset=552.92*(1-l/dur(S.tm.phase));$('arc').setAttribute('stroke',rest?'var(--leaf)':'var(--tom)');
   document.title=(S.tm.running?'▶ ':'⏸ ')+t+' · '+LBL[S.tm.phase];if(pipWin)pipWin.document.title=document.title;
 }
 function render(){
   const rest=S.tm.phase!=='work',ti=taskInfo();
   $('pill').textContent=LBL[S.tm.phase];$('pill').className='pill'+(rest?' rest':'');
-  $('taskLbl').textContent=ti.nom;$('mInfo').textContent=LBL[S.tm.phase]+' · '+ti.nom;
+  $('taskLbl').textContent=ti.nom;mI.textContent=LBL[S.tm.phase]+' · '+ti.nom;
   $('selName').textContent=ti.nom;$('selProy').textContent=ti.proy;$('bClear').style.display=S.cur?'':'none';
-  const lbl=S.tm.running?'Pausar':(S.tm.left<dur(S.tm.phase)?'Reanudar':'Iniciar');$('bStart').textContent=lbl;$('mStart').textContent=lbl;
+  const lbl=S.tm.running?'Pausar':(S.tm.left<dur(S.tm.phase)?'Reanudar':'Iniciar');$('bStart').textContent=lbl;mS.textContent=lbl;
   const pos=S.tm.count%S.cfg.every,done=pos===0&&S.tm.count>0&&S.tm.phase==='long'?S.cfg.every:pos;
   $('dots').innerHTML=Array.from({length:S.cfg.every},(_,i)=>'<i class="'+(i<done?'on':'')+'"></i>').join('');
   const td=S.log.filter(l=>new Date(l.fin).toDateString()===new Date().toDateString());
@@ -242,6 +246,7 @@ $('q').addEventListener('blur',()=>setTimeout(()=>$('res').classList.remove('ope
 
 /* ---- Eventos ---- */
 $('bStart').onclick=toggle;$('mStart').onclick=toggle;$('bReset').onclick=reset;$('bSkip').onclick=skip;$('mSkip').onclick=skip;
+const closePip=()=>{if(pipWin)pipWin.close()};$('mExp').onclick=closePip;$('bBack').onclick=closePip;
 $('bClear').onclick=()=>setTask(null);$('bLogin').onclick=()=>login(false);
 $('bReload').onclick=()=>hasToken()?loadTasks():login(false);
 function loadCfg(){const c=S.cfg;$('cWork').value=c.work;$('cShort').value=c.short;$('cLong').value=c.long;$('cEvery').value=c.every;$('cAuto').checked=c.auto;$('cSound').checked=c.sound}
@@ -255,8 +260,9 @@ $('bFloat').onclick=async()=>{
   try{
     pipWin=await documentPictureInPicture.requestWindow({width:260,height:160});
     document.querySelectorAll('style,link[rel=stylesheet]').forEach(n=>pipWin.document.head.appendChild(n.cloneNode(true)));
-    pipWin.document.body.classList.add('pip');pipWin.document.body.appendChild($('mini'));
-    pipWin.addEventListener('pagehide',()=>{document.body.appendChild(pipWin.document.getElementById('mini'));pipWin=null});tick();
+    const mini=$('mini');pipWin.document.body.classList.add('pip');pipWin.document.body.appendChild(mini);
+    document.body.classList.add('pipopen');pipWin.setInterval(tick,250);
+    pipWin.addEventListener('pagehide',()=>{document.body.appendChild(mini);document.body.classList.remove('pipopen');pipWin=null;render()});render();
   }catch(e){msg('No se pudo abrir la ventana flotante: '+e.message,'err')}
 };
 if(S.tm.running&&left()<=0)finish();
