@@ -1,6 +1,6 @@
 {
-  "name": "Pomodoro",
-  "short_name": "Pomodoro",
+  "name": "MajaPomodoro",
+  "short_name": "MajaPomodoro",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

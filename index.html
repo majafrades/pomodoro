@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pomodoro</title>
+<title>MajaPomodoro</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <meta name="theme-color" content="#d8402b">
@@ -53,11 +53,13 @@ input{border:1.5px solid var(--line);background:var(--card);color:var(--ink);pad
 table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-size:14px;color:var(--mute);font-weight:600}.num{text-align:right;white-space:nowrap}
 td small{display:block;color:var(--mute);font-size:13px}
-#mini{display:none;padding:10px 14px;gap:6px;flex-direction:column;height:100vh;justify-content:center;background:var(--tom2)}
-#mini .mt{font-size:42px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;text-align:center}
-#mini .mk{font-size:13px;text-align:center;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#mini button{min-height:34px;padding:0 10px;font-size:14px;min-width:0}
+#mini{display:none;padding:6px 8px;gap:4px;flex-direction:column;height:100vh;justify-content:center;background:var(--tom2)}
+#mini .mt{font-size:30px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1;text-align:center}
+#mini .mk{font-size:11px;text-align:center;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mini .row{gap:4px;flex-wrap:nowrap}#mini button{min-height:26px;padding:0 8px;font-size:12px;min-width:0;border-radius:8px}
 body.pip #mini{display:flex}
+dialog{border:0;border-radius:18px;padding:20px;background:var(--bg);color:var(--ink);width:min(520px,94vw);box-shadow:0 16px 48px rgba(0,0,0,.3)}dialog::backdrop{background:rgba(0,0,0,.4)}
+.dh{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}.dh h2{margin:0}.dh button{min-height:36px;padding:0 12px}
 #away{display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;min-height:100vh;padding:24px;text-align:center;color:var(--mute)}
 body.pipopen #away{display:flex}body.pipopen #full{display:none}
 @media(max-width:600px){table{font-size:13px}}
@@ -66,7 +68,7 @@ body.pipopen #away{display:flex}body.pipopen #full{display:none}
 <body>
 <div id="away"><p><b>Vista reducida abierta.</b><br>Minimiza esta ventana: el tiempo sigue visible en la barra de tareas. No la cierres o se cerrará también la vista reducida.</p><button id="bBack">Volver a la vista completa</button></div>
 <div class="band" id="full">
-  <header><h1>Pomodoro</h1><div class="row"><span id="auth" class="note"></span><button id="bLogin">Iniciar sesión con Google</button></div></header>
+  <header><h1>MajaPomodoro</h1><div class="row"><span id="auth" class="note"></span><button id="bLogin">Iniciar sesión con Google</button><button id="bCfg" title="Configuración" aria-label="Configuración">⚙</button></div></header>
   <div class="grid">
     <section class="timer">
       <div class="dial">
@@ -83,7 +85,12 @@ body.pipopen #away{display:flex}body.pipopen #full{display:none}
       <div class="stats"><div><b id="sToday">0</b>periodos hoy</div><div><b id="sMin">0</b>min hoy</div><div><b id="sPend">0</b>sin guardar</div></div>
     </section>
     <div>
-      <section class="box"><h2>Configuración</h2>
+      <section class="box"><h2>Tramos recientes</h2><div id="hist"></div>
+        <p class="note">Se guardan en la pestaña <b>pomodoro</b> de 00_GESTION. Periodos seguidos de la misma tarea se suman en un tramo.</p></section>
+    </div>
+  </div>
+</div>
+      <dialog id="dCfg"><div class="dh"><h2>Configuración</h2><button type="button" id="bCfgX" aria-label="Cerrar">✕</button></div>
         <form class="cfg" id="fCfg">
           <label>Periodo activo (min)<input type="number" id="cWork" min="1" max="180" required></label>
           <label>Descanso corto (min)<input type="number" id="cShort" min="1" max="60" required></label>
@@ -93,12 +100,7 @@ body.pipopen #away{display:flex}body.pipopen #full{display:none}
           <label class="chk"><input type="checkbox" id="cSound">Aviso sonoro al terminar</label>
           <button>Guardar</button><button type="button" id="bDef">Valores por defecto</button>
         </form>
-      </section>
-      <section class="box"><h2>Tramos recientes</h2><div id="hist"></div>
-        <p class="note">Se guardan en la pestaña <b>pomodoro</b> de 00_GESTION. Periodos seguidos de la misma tarea se suman en un tramo.</p></section>
-    </div>
-  </div>
-</div>
+      </dialog>
 <div id="mini"><div class="mt" id="mTime">25:00</div><div class="mk" id="mInfo">Trabajo</div>
   <div class="row"><button id="mStart" class="main">Iniciar</button><button id="mSkip">Saltar</button><button id="mExp" title="Volver a la vista completa">⤢</button></div></div>
 <script>
@@ -252,13 +254,14 @@ $('bReload').onclick=()=>hasToken()?loadTasks():login(false);
 function loadCfg(){const c=S.cfg;$('cWork').value=c.work;$('cShort').value=c.short;$('cLong').value=c.long;$('cEvery').value=c.every;$('cAuto').checked=c.auto;$('cSound').checked=c.sound}
 $('fCfg').onsubmit=e=>{e.preventDefault();const c=S.cfg,old=dur(S.tm.phase);
   c.work=+$('cWork').value;c.short=+$('cShort').value;c.long=+$('cLong').value;c.every=+$('cEvery').value;c.auto=$('cAuto').checked;c.sound=$('cSound').checked;
-  if(!S.tm.running&&S.tm.left===old)S.tm.left=dur(S.tm.phase);save();render();msg('Configuración guardada.','ok')};
+  if(!S.tm.running&&S.tm.left===old)S.tm.left=dur(S.tm.phase);save();render();msg('Configuración guardada.','ok');$('dCfg').close()};
+$('bCfg').onclick=()=>{loadCfg();$('dCfg').showModal()};$('bCfgX').onclick=()=>$('dCfg').close();
 $('bDef').onclick=()=>{S.cfg={...DEF};loadCfg();if(!S.tm.running)S.tm.left=dur(S.tm.phase);save();render()};
 $('bFloat').onclick=async()=>{
   if(pipWin){pipWin.close();return}
   if(!('documentPictureInPicture' in window)){msg('Tu navegador no admite ventana flotante. Usa Chrome o Edge actualizados.','err');return}
   try{
-    pipWin=await documentPictureInPicture.requestWindow({width:260,height:160});
+    pipWin=await documentPictureInPicture.requestWindow({width:190,height:100});
     document.querySelectorAll('style,link[rel=stylesheet]').forEach(n=>pipWin.document.head.appendChild(n.cloneNode(true)));
     const mini=$('mini');pipWin.document.body.classList.add('pip');pipWin.document.body.appendChild(mini);
     document.body.classList.add('pipopen');pipWin.setInterval(tick,250);
